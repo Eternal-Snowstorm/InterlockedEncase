@@ -1,42 +1,59 @@
 package dev.celestiacraft.interlocked.utils;
 
+import java.util.*;
+import java.util.function.Predicate;
+
+import javax.annotation.Nullable;
+
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.fluids.FluidPropagator;
 import com.simibubi.create.content.fluids.pipes.FluidPipeBlock;
-import dev.celestiacraft.interlocked.client.key.EncaseKeyMapping;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-
-import javax.annotation.Nullable;
-import java.util.*;
-import java.util.function.Predicate;
 
 import static dev.celestiacraft.interlocked.config.CommonConfig.INTERLOCK_LIMIT;
 
 public class InterlockHelper {
+	private static final Map<UUID, Boolean> ACTIVATION_STATE = new HashMap<>();
+
+	// 由客户端同步的按键状态判定连锁是否激活
 	public static boolean isActivated(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 
-		if (!EncaseKeyMapping.ACTIVATE.isDown()) {
-			return false;
-		}
-		if (player == null) {
+		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return false;
 		}
 		if (player.isShiftKeyDown()) {
 			return false;
 		}
-		return true;
+		return ACTIVATION_STATE.getOrDefault(serverPlayer.getUUID(), false);
+	}
+
+	// 记录指定玩家当前的按键激活状态
+	public static void setActivated(ServerPlayer player, boolean activated) {
+		if (!activated) {
+			ACTIVATION_STATE.remove(player.getUUID());
+			return;
+		}
+		ACTIVATION_STATE.put(player.getUUID(), true);
+	}
+
+	// 玩家登出时清除其按键激活状态
+	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+			ACTIVATION_STATE.remove(serverPlayer.getUUID());
+		}
 	}
 
 	public static void confirmInteraction(PlayerInteractEvent.RightClickBlock event) {
